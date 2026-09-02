@@ -37,3 +37,10 @@ python scripts/praetor.py /path/to/target --no-registry --engines sast,secrets,a
 No network access is used. Coverage is reduced to the bundled rule set rather than the full public
 registry.
 
+## Check a report isn't stale before trusting it
+
+Every JSON report records when the scan ran, what it scanned, and which PRAETOR version produced it.
+Before acting on a report — especially one someone else handed you, or one read back from a CI
+artifact — check its own timestamp and target against what you expected, rather than trusting that the
+file on disk is necessarily fresh. A report that looks current can be a leftover from an earlier run
+that a later step never overwrote.
