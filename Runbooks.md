@@ -19,6 +19,11 @@ external tool, an empty target) exits with a distinct code from both "clean" and
 not treat a non-zero exit as automatically meaning "vulnerabilities present" without checking which case
 it is.
 
+**Without `--fail-on`, a blind engine still exits `0`.** That mode is a deliberate report-only carve-out,
+not a bug — but it means exit code alone cannot tell "clean" from "half the engines never ran." If your
+CI step reads the JSON report at all, check `meta.engines[<name>].status` for each engine you depend on;
+only `ok` means it actually ran.
+
 ## Vet an untrusted target before running anything in it
 
 ```bash
