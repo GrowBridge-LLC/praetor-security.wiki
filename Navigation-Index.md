@@ -1,6 +1,8 @@
 - [Home](Home)
 - [Purpose and Scope](Purpose-and-Scope)
 - [Architecture](Architecture)
+- [Attack Chains and the Capability Profile](Attack-Chains-and-Capability-Profile)
+- [Model Scanning](Model-Scanning)
 - [Repository Layout](Repository-Layout)
 - [Operating PRAETOR](Operating-PRAETOR)
 - [Dependencies and Integrations](Dependencies-and-Integrations)
@@ -8,3 +10,4 @@
 - [Security and Limits](Security-and-Limits)
 - [Runbooks](Runbooks)
 - [Decision History](Decision-History)
+- [License](License)
