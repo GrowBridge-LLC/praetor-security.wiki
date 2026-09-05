@@ -27,6 +27,21 @@ It then answers two questions no findings list answers on its own:
 - **Not something that runs your code.** Static analysis only, by design — see the invariant below.
 - **Not a service.** Nothing phones home. Every engine runs locally, and no scan data leaves the machine.
 
+## What PRAETOR competes on
+
+Not coverage. On the public `MaliciousSkillBench` held-out split, the largest
+incumbent scanner ships 71 detection patterns and scores **0% malicious recall**;
+another scores 25.3% recall at a **49.9% benign false-positive rate**. Adding
+patterns is not what is missing from this field.
+
+PRAETOR competes on **accuracy and honesty about coverage**: every suppression
+carries a written reason, every cap discloses itself, and a clean scan is
+reported as `NO FINDING`, never `SAFE`.
+
+⚠️ PRAETOR's own accuracy has **not yet been measured on a public corpus**. That
+is stated here rather than left implied, and fixing it is the highest-value item
+in `references/PLAN-TO-V1.md`.
+
 ## Who it's for
 
 Anyone who needs to vet code they did not write and do not yet trust — a downloaded package, a

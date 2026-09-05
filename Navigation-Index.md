@@ -1,4 +1,5 @@
 - [Home](Home)
+- [Where We Are](Where-We-Are) — status, honestly
 - [Purpose and Scope](Purpose-and-Scope)
 - [Architecture](Architecture)
 - [Attack Chains and the Capability Profile](Attack-Chains-and-Capability-Profile)
@@ -10,4 +11,5 @@
 - [Security and Limits](Security-and-Limits)
 - [Runbooks](Runbooks)
 - [Decision History](Decision-History)
+- [Data for Downstream Tools](Data-for-Downstream-Tools)
 - [License](License)
