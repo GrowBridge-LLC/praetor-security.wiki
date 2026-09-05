@@ -34,9 +34,23 @@ itself. Fixing that is the plan's differentiating item.
   and mutation testing is what said so.
 * **Cross-file analysis** — a payload defined in one file and passed to a
   dangerous call in another is now reported, naming both ends. Measured at
-  5.65 ms/file with zero false positives on 720 standard-library modules.
+  5.80 ms/file, about 29 s for 5,000 files against a 30 s budget.
+  ⚠️ This line used to add "with zero false positives on 720 standard-library
+  modules". That measurement was real and the claim was misleading: the corpus
+  contained no example of the failure. See below.
 * **A cross-file suppression bypass closed** — splitting a payload across two
   files used to convert a HIGH finding into a filtered one.
+* 🔴 **`python -m praetor` executed the code it was scanning.** PRAETOR installs
+  as fifteen flat top-level modules, and `-m` puts the working directory first
+  on the import path — so PRAETOR's own `import core` loaded the **target's**
+  `core.py` and ran it. The invariant that outranks everything in this project
+  was false, and the exit code hid it: that run returned 1, the same code as
+  "found a HIGH finding". Fixed, and the console script was never affected.
+* **The cross-file pass was broken open** by an agent briefed to break it: 26
+  evasions and 6 false positives at HIGH, with every test in its own file
+  passing throughout. It was silent on `import x` then `x.CMD` — the commonest
+  import idiom in Python — and on `src/` layouts, which needed no attacker at
+  all. All fixed and mutation-proven.
 
 ## Ships and works
 
@@ -45,7 +59,7 @@ cross-engine corroboration. Four narrowly-scoped suppression passes that each
 fail safe and each record a written reason. Attack-chain correlation. The agent
 capability profile. JSON `schema_version` 4.2 with a cross-scan `fingerprint`.
 Scan provenance read without ever invoking git. Cross-file analysis. SARIF 2.1.0
-with stable fingerprints. 633 tests behind a 14-check gate.
+with stable fingerprints. 646 tests behind a 14-check gate.
 
 ## Ships but is INERT
 
@@ -85,11 +99,18 @@ axis**, and it is what PRAETOR's whole design already aims at.
 ## Known gaps, named
 
 - **Cross-file analysis sees one shape, not the class.** It joins a module-level
-  constant to a sink in another file, and that is all. It cannot follow a payload
-  through a **function parameter**, a name built at **run time**, or a string
-  **assembled in a loop**, and it is Python-only. Those are the next stages. See
-  [Cross-File-Analysis](Cross-File-Analysis) for what was measured and why the
-  obvious wider design was rejected.
+  literal string to a sink in another file, and that is all. Its own known-gaps
+  list runs to **eleven** items — it grew from four when an agent was told to
+  break it — covering parameter flow, run-time-built names, any constant built
+  by an expression, sink arguments that are not a bare name, sink spellings
+  nobody enumerated, relative and star imports, and every non-Python language.
+  **Assume that list is still incomplete.** See
+  [Cross-File-Analysis](Cross-File-Analysis).
+- **PRAETOR ships as flat top-level modules, which are shadowable.** Dropping the
+  working directory from the import path closes the demonstrated execution, but a
+  target that plants a file named `praetor.py` still pre-empts `python -m
+  praetor` before any of PRAETOR's own code runs. The complete fix is to ship a
+  package. Not done.
 - **No published accuracy measurement.** See the third row above.
 - **The documentation tax.** Writing about a rule can trip that rule. Partly
   relieved by the prohibition pass; the real fix is command-position analysis.

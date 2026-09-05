@@ -20,9 +20,16 @@ It joins them, and reports `crossfile-payload-reaches-sink` naming **both** ends
 — the file that defines the value and the file that passes it to a dangerous
 call.
 
-**Measured:** 5.65 ms per file, projecting about 28 seconds for 5,000 files, with
-**zero** false positives on 720 standard-library modules and on PRAETOR's own
-source.
+**Measured:** 5.80 ms per file, projecting about 29 seconds for 5,000 files
+against a 30-second budget. Within it, and **not comfortably** — on a sample
+whose files are larger than a typical repository's.
+
+⚠️ **An earlier version of this page said "zero false positives on 720
+standard-library modules", which was true and misleading.** The measurement was
+real; the population had no example of the failure. An agent briefed to break the
+pass found **six false positives at HIGH** and **26 evasions**, and every test
+in the module's own file passed throughout. A clean measurement on a corpus that
+cannot contain the defect is not evidence about the defect.
 
 ## Two findings that shaped the design
 
@@ -66,14 +73,58 @@ one level up.
 
 ## What it deliberately cannot see
 
-Stated here rather than left to be discovered:
-
 - a payload passed as a **function parameter** through an aliased call;
 - a name built at **run time** — `getattr`, a string-built identifier;
+- a constant built by **any expression** — `"a" + "b"`, an f-string, or one name
+  assigned from another. Only a literal string assigned to a name is a source;
+- a sink argument that is not a bare name or `alias.NAME`, so
+  `os.system(CMD + " -q")` and `subprocess.run([CMD], shell=True)` are missed;
+- a sink whose name is not in the list — `os.execvp` is absent while `os.execv`
+  is present, and `subprocess.getoutput` is absent entirely;
+- a **relative** import, a star import, and a name re-exported through a
+  package's `__init__.py`;
 - a string **assembled in a loop**;
 - anything outside Python.
 
-Those are the next stages, not oversights.
+🔴 **That list used to have four items, and the four were honest.** An agent
+briefed to break this pass found twenty-six evasions — every one a real payload
+flow reported as nothing. A stated known-gaps list reads to a reader as
+exhaustive, so an incomplete one is worse than none. **Assume this one is still
+incomplete.**
+
+## Where it used to lie
+
+The pass had **no scope model**. It joined "a name was imported at module level"
+to "a call somewhere in this file took an argument spelled that way", with
+nothing in between:
+
+```python
+from payload import CMD      # a documentation constant, never used
+def go(CMD):                 # the PARAMETER shadows it
+    os.system(CMD)           # this is the parameter
+```
+
+That was reported at HIGH, asserting a flow that does not exist. Four spellings
+of the same defect were confirmed — parameter, local variable, module-level
+reassignment, `for` target — plus a case where two modules could answer to one
+import and walk order decided which was named.
+
+A name must now be bound **exactly once**, by the import, before anything is
+emitted. That is a count, not a scope graph, on purpose: it is crude, it cannot
+be wrong in the dangerous direction, and a partial scope resolver would fail
+toward *reporting*.
+
+## Two shapes it was completely silent on, neither exotic
+
+**`import payload` then `payload.CMD`** — the commonest import idiom in Python.
+Two independent causes, either alone sufficient: `import X` was never recorded,
+and a sink argument was only considered when it was a bare name.
+
+**A `src/` layout**, which needs no attacker at all. Module names are path
+arithmetic from the scan root, so scanning the root of an ordinary `src/`
+project gave every module a `src.` prefix that no import statement carries. The
+two never met and the pass reported nothing — on a large fraction of real Python
+projects, as a clean scan.
 
 ## It never says "reachable"
 
@@ -90,16 +141,31 @@ would be a suppression mechanism with a whole-repository blast radius.
 It also runs **before** the suppression passes, so its findings are subject to
 the same filters as any other and cannot smuggle themselves past them.
 
-## The optimisation, and why it has its own test
+## The optimisation that was deleted, and what it teaches
 
-The first version cost 22.8 ms/file — about 114 seconds on a 5,000-file
-repository, which is slow enough that the feature would simply be switched off.
-Profiling put 3.6 of 8.7 seconds inside `ast.walk`, visiting 1.25 million nodes
-looking for sink calls in files that mostly contain none.
+A text pre-filter skipped `ast.walk` when the raw source named no sink. It was
+documented as a **4x** speed-up whose bias was "the safe one", with a test
+asserting it never loses a finding. Measured against its own claims:
 
-A file whose raw text names no sink now skips that walk. Four times faster.
+| | |
+|---|---|
+| pre-filter ON (as shipped) | 1329.2 ms — 2.234 ms/file |
+| pre-filter OFF (always walk) | 1326.3 ms — 2.229 ms/file |
+| **actual speed-up** | **1.00x** |
 
-⚠️ That is exactly the kind of shortcut that silently loses detection, so it has
-a test of its own, and the probe is deliberately over-broad — a substring match,
-so `system` also matches `filesystem`. **A wasted walk is the safe failure; a
-missed one is not.**
+`ast.parse` runs **before** the filter and is 72.6% of the cost, so the filter's
+ceiling was 1.12x whatever it skipped. Its supporting claim that most files name
+no sink was false too: **59.3%** do, driven by the substrings `call` and `run`.
+
+🔴 **And it lost real findings.** Python NFKC-normalises identifiers at
+tokenisation, so a sink written in mathematical-bold characters *is* `os.system`
+to the compiler while sharing no byte with it in the source. The filter saw
+nothing, skipped the walk, and dropped the finding. Its own test exercised only
+ASCII spellings, so it was green on a filter that did the thing it forbade.
+
+⇒ A shortcut that buys 0% and costs detection is not a trade. The two traversals
+it left behind are now merged into one, which loses nothing — that is the
+difference between the two changes.
+
+**An optimisation whose test cannot see its failure mode is worse than no
+optimisation.**
