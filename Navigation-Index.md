@@ -11,5 +11,7 @@
 - [Security and Limits](Security-and-Limits)
 - [Runbooks](Runbooks)
 - [Decision History](Decision-History)
+- [Versioning](Versioning)
+- [Cross-File Analysis](Cross-File-Analysis)
 - [Data for Downstream Tools](Data-for-Downstream-Tools)
 - [License](License)

@@ -102,7 +102,75 @@ render it as a green tick.
 3. **Show coverage notes with the findings**, not in a collapsed panel. They are
    the difference between "clean" and "did not look".
 
-## Not yet available
+## SARIF 2.1.0
 
-**SARIF output.** Planned, and the hard half is already done — `fingerprint` is
-exactly what `partialFingerprints` needs. Until then, JSON is the contract.
+`--format sarif`, and `--out` writes `praetor-report.sarif` alongside the others.
+Reaches GitHub code scanning, GitLab, SonarQube, Azure DevOps and DefectDojo.
+
+Three things carried through the translation that most converters lose:
+
+* **A suppressed finding is emitted, marked suppressed, with its justification.**
+  Dropping it would make the filtered bucket invisible to every consumer, and
+  auditable suppression is the whole point of that bucket.
+* **`executionSuccessful` is not "no findings"** — it says the tool ran
+  correctly. It reports `false` when any engine was blind **and** when the scan
+  read nothing at all.
+* **`partialFingerprints`** on every result. Without it GitHub opens duplicate
+  alerts on every scan, which makes a scanner unusable in a pull-request loop.
+* **Coverage notes appear twice**, as results and as
+  `invocations[].toolExecutionNotifications`. See below for why.
+
+No `fixes` are emitted. PRAETOR's `fix` is human guidance, not a patch, and
+rendering advice into a field consumers may APPLY would be an overclaim.
+
+### The false clean this field was already wrong about
+
+🔴 The first version of the SARIF writer asked only whether each engine reported
+a healthy status. It never asked whether anything had been read. Measured on an
+empty directory scanned with four engines:
+
+    SARIF    executionSuccessful: true,  results: 0
+    PRAETOR  rc=3, "NOTHING WAS EXAMINED -- 0 files were opened"
+
+Every engine was individually fine and none of them looked at anything. **A
+consumer reading `true` with zero results treats that as an authoritative clean
+bill, and GitHub may close existing alerts as fixed on exactly that signal.**
+
+⇒ Both questions are now answered, and the whole-scan half is read from the same
+measurement the exit code uses. A second consumer deriving its own answer to a
+safety question is how those two came to disagree.
+
+### Why a coverage note is emitted twice
+
+A coverage note is a whole-scan fact, so it carries `file="."` — a directory. A
+consumer that requires a result to resolve to a real file may drop it, deleting
+precisely the finding that says the scan was incomplete. `toolExecutionNotifications`
+is SARIF's own channel for "the tool could not process this" and needs no
+location. **Both, never instead:** a notification is not an alert in most
+consumers, so emitting only there would hide the note from the alert list.
+
+### Uploading it from the GitHub Action
+
+```yaml
+- uses: GrowBridge-LLC/praetor-security@<tag>
+  id: praetor
+  with: {format: sarif}
+- uses: github/codeql-action/upload-sarif@v3
+  if: always()
+  with: {sarif_file: '${{ steps.praetor.outputs.report-sarif }}'}
+```
+
+⚠️ **`if: always()` is not optional.** The action exits with PRAETOR's own code,
+so a run that *found* something fails the step — and a plain upload is then
+skipped, losing exactly the results worth uploading. A user meets this on their
+first real finding, which is the worst moment to discover it.
+
+### What is deliberately kept out of the file
+
+A SARIF file is uploaded to a third party, so everything in it is published.
+Three routes were carrying more than they should and are now closed: the **host
+path and operating-system account name** (via `meta.engines[].detail`, which is
+built from tool output and exception text), a **credential written as a file
+name**, and a **token inside a `--repo` clone URL** — the
+`https://x-access-token:<token>@github.com/...` shape that CI hands over as a
+matter of course.
